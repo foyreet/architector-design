@@ -118,6 +118,30 @@ class DesignAssistantTests(unittest.TestCase):
         model.assert_not_called()
 
     @patch('design_assistant.standalone_answer')
+    def test_section_without_metrics_uses_none_of_the_hierarchy(self, model):
+        leaf = {**dict.fromkeys(metric_trees.FIELDS, ''), 'name': 'CTR', 'children': []}
+        tree = {'id': str(uuid.uuid4()), 'title': 'Поиск', 'goal': 'Рост продаж', 'revision': 0, 'metrics': [leaf]}
+        metric_trees.request(self.hub, LOCAL_USER, tree, 'save')
+        body = {**self.body, 'metric_tree_id': tree['id'], 'metric_revision': 1}
+        # A real model left «metrics» out of the sections that cite no metric.
+        model.return_value = json.dumps({
+            'metric_validation': {'text': 'Проверить CTR', 'answers': [], 'cases': [], 'metrics': [1]},
+            'dataset': {'text': 'Логи кликов', 'answers': [1], 'cases': []}})
+        proposals = docs.request(self.hub, LOCAL_USER, body, 'compose')['proposals']
+        self.assertEqual(proposals['dataset']['text'], 'Логи кликов')
+        self.assertNotIn('metric_tree', proposals['dataset']['source'])
+        self.assertIn('metric_tree', proposals['metric_validation']['source'])
+
+    @patch('design_assistant.standalone_answer')
+    def test_review_keeps_comments_with_exact_quotes_and_drops_the_rest(self, model):
+        self.body['sections']['target'] = 'Успех: клик по уведомлению за 7 дней (ответ 5). Лимит 5 в день.'
+        exact = {'section': 'target', 'quote': 'Лимит 5 в день.', 'reason': 'Нет обоснования', 'question': 'Откуда 5?'}
+        # A real model shortened a quote and closed it with its own full stop.
+        altered = {**exact, 'quote': 'клик по уведомлению за 7 дней.'}
+        model.return_value = json.dumps([altered, exact])
+        self.assertEqual(docs.request(self.hub, LOCAL_USER, self.body, 'review')['comments'], [exact])
+
+    @patch('design_assistant.standalone_answer')
     def test_validation_proposal_and_review(self, model):
         self.body['sections']['dataset'] = 'Заказы одного клиента за несколько недель'
         text = 'Сравниваем модели на новых клиентах'

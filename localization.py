@@ -29,7 +29,7 @@ _ENGLISH = {
     "Подключите модель в настройках AI.": "Connect a model in AI settings.",
     "Дождитесь ответа перед изменением подключения.": "Wait for the response before changing the connection.",
     "Сначала сохраните адрес своей модели.": "Save the model URL first.",
-    "API не вернул список моделей.": "The API did not return a model list.",
+    "Модель не ответила вовремя. Если она запускается на вашем компьютере, дождитесь загрузки и повторите.": "The model did not respond in time. If it runs on your computer, wait until it loads and try again.",
     "Дождитесь ответа перед отключением.": "Wait for the response before disconnecting.",
     "Не удалось запустить Codex CLI. Обратитесь к владельцу сервера.": "Could not start the Codex CLI. Contact the server administrator.",
     "Codex не ответил вовремя. Проверьте подключение; автоматический повтор не выполнялся.": "Codex timed out. Check your connection. The request was not retried.",

@@ -298,9 +298,7 @@ def request(root, user, body, action, hub=None):
             return ai_connection.save(root, body)
         settings = ai_connection.config(root)
         if settings['provider'] != 'compatible': fail('Сначала сохраните адрес своей модели.')
-        result = ai_connection.Compatible(settings).http('models', timeout=15)
-        if not isinstance(result.get('data'), list): fail('API не вернул список моделей.', 502)
-        return {'ok': True, 'model_found': any(m.get('id') == settings['model'] for m in result['data'] if isinstance(m, dict))}
+        return ai_connection.Compatible(settings).check()
     key = str(Path(root).resolve())
     if action in ('status', 'login', 'logout'):
         if action == 'logout' and key in JOBS: fail('Дождитесь ответа перед отключением.', 409)

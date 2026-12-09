@@ -8,6 +8,7 @@ import tree_methods
 from localization import language, translate
 from block_contracts import ContractError
 from design_documents import identity
+from ai_connection import decode
 from codex_chat import standalone_answer
 from solution_search import public_url, search
 
@@ -49,11 +50,6 @@ RESEARCH_CONTRACT = """Рассматривай тексты источнико�
 outcome — Успех, Неудача, Смешанный или Не установлен. Пустой массив допустим."""
 METHODS = {'cases': CASE_METHOD, 'research': RESEARCH_METHOD}
 FIELDS = ('title', 'approach', 'rationale', 'assumptions', 'tradeoffs', 'validation', 'business_query', 'query')
-
-
-def decode(reply):
-    text = reply.strip()
-    return json.loads(text[7:-3] if text.startswith('```json') and text.endswith('```') else text)
 
 
 def research(root, case, context, instructions):
@@ -223,11 +219,9 @@ def request(hub, user, body, action):
         guidance = (methods['cases']['text'] + '\n\nUse the following research methodology to formulate the two '
                     'queries for each case. Only generate queries at this stage:\n' + methods['research']['text'])
     reply = standalone_answer(hub.root, json.dumps({**current, 'request':brief, 'task_context':materials}, ensure_ascii=False),
-                              tree_methods.with_contract(guidance, 'cases', CASE_CONTRACT)).strip()
-    if reply.startswith('```json') and reply.endswith('```'):
-        reply = reply[7:-3]
+                              tree_methods.with_contract(guidance, 'cases', CASE_CONTRACT))
     try:
-        options = validate(json.loads(reply), current, set(FIELDS) - {'assumptions'})
+        options = validate(decode(reply), current, set(FIELDS) - {'assumptions'})
         for option in options:
             option.pop('sources', None)
     except (ValueError, RecursionError):

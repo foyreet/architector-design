@@ -6,9 +6,10 @@ import task_context
 import tree_methods
 
 from block_contracts import ContractError
+from ai_connection import decode
 from codex_chat import standalone_answer
 from design_documents import SECTIONS, payload, sources
-from solution_spaces import decode, request as solution_request
+from solution_spaces import request as solution_request
 
 
 DRAFT_METHOD = """Помоги автору ML-дизайн-документа собрать черновик на русском языке.
@@ -173,10 +174,13 @@ def request(hub, user, body, action):
                 raise ValueError()
             for item in result:
                 if (not isinstance(item, dict) or item['section'] not in SECTIONS or
-                    any(not isinstance(item[k], str) or not item[k].strip() for k in ('quote', 'reason', 'question')) or
-                    item['quote'] not in sections[item['section']]):
+                    any(not isinstance(item[k], str) or not item[k].strip() for k in ('quote', 'reason', 'question'))):
                     raise ValueError()
-            return {'comments': result}
+            # A comment is anchored to its quote. One inexact quote drops that comment, not the whole review.
+            comments = [item for item in result if item['quote'] in sections[item['section']]]
+            if result and not comments:
+                raise ValueError()
+            return {'comments': comments}
         if not isinstance(result, dict) or not result or result.keys() - set(SECTIONS):
             raise ValueError()
         proposals = {}
@@ -186,8 +190,8 @@ def request(hub, user, body, action):
                 raise ValueError()
             refs = ids(entry['answers'], range(1, len(answers) + 1))
             picks = ids(entry['cases'], selected)
-            metrics = ids(entry['metrics'] if tree else entry.get('metrics', []),
-                          range(len(tree['metrics']) + 1) if tree else ())
+            # Models leave «metrics» out of sections that cite no metric: read that as an empty list.
+            metrics = ids(entry.get('metrics', []), range(len(tree['metrics']) + 1) if tree else ())
             evidence = {}
             if source:
                 evidence.update(tree_id=body['tree_id'], title=source['title'], revision=source['revision'],

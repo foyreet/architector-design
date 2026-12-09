@@ -4,6 +4,7 @@ import time
 
 import task_context
 import tree_methods
+from ai_connection import decode
 from block_contracts import ContractError
 from design_documents import identity, owned
 
@@ -69,7 +70,7 @@ def suggest_questions(hub, user, body, context):
             raise ValueError()
         nodes = []
         for item in items:
-            if not isinstance(item, dict) or set(item) != {'question', 'children'}:
+            if not isinstance(item, dict) or not item.keys() >= {'question', 'children'}:
                 raise ValueError()
             question = item['question']
             if not isinstance(question, str) or not question.strip():
@@ -77,10 +78,7 @@ def suggest_questions(hub, user, body, context):
             nodes.append({'question': question.strip(), 'answer': '', 'children': parse(item['children'], depth + 1)})
         return nodes
     try:
-        text = reply.strip()
-        if text.startswith('```json') and text.endswith('```'):
-            text = text[7:-3].strip()
-        questions = parse(json.loads(text), len(path) + 1)
+        questions = parse(decode(reply), len(path) + 1)
         if not questions:
             raise ValueError()
     except (ValueError, RecursionError):

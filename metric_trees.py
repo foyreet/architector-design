@@ -3,6 +3,7 @@ import json
 
 import task_context
 import tree_methods
+from ai_connection import decode
 from block_contracts import ContractError
 from codex_chat import standalone_answer
 from problem_spaces import stored_tree
@@ -62,9 +63,9 @@ def request(hub, user, body, action):
         nodes = nodes[index]['children']
     instructions = tree_methods.instructions(hub, user, 'metrics', DEFAULT_METHOD, RESPONSE_CONTRACT)
     reply = standalone_answer(hub.root, json.dumps({**context, 'request': prompt, 'path': path,
-                                                   'task_context': task_context.saved_materials(hub, user, body, 'metrics')}, ensure_ascii=False), instructions).strip()
+                                                   'task_context': task_context.saved_materials(hub, user, body, 'metrics')}, ensure_ascii=False), instructions)
     try:
-        result = validate(json.loads(reply[7:-3] if reply.startswith('```json') and reply.endswith('```') else reply))
+        result = validate(decode(reply))
         if not result:
             raise ValueError()
     except (ContractError, ValueError, RecursionError):

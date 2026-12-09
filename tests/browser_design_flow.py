@@ -144,6 +144,12 @@ def main():
                     tree = parse_qs(urlsplit(page.url).query)['id'][0]
                     page.locator('#tree-ai-settings').click()
                     expect(page.locator('#ai-setup')).to_be_visible()
+                    service = page.locator('#ai-service')
+                    expect(service).to_be_enabled()
+                    service.select_option('Groq')
+                    expect(page.locator('#ai-base-url')).to_have_value('https://api.groq.com/openai/v1')
+                    page.locator('#ai-base-url').fill('http://localhost:1234/v1')
+                    expect(service).to_have_value('')
                     page.get_by_label('Закрыть настройку AI').click()
                     assert tree in page.locator('#design-flow a[data-step=problems]').get_attribute('href')
 
