@@ -1,14 +1,14 @@
-# Архитектор Дизайн
+# Architector Design
 
-Локальное приложение для работы над задачей в четыре этапа. Задайте название, исследуйте проблему, разберите варианты решения и метрики, затем соберите дизайн-документ. Каждый этап можно открыть отдельно из списка задач. Настройки AI и редактируемые методики сохраняются на этом компьютере.
+Architector Design is a local workspace for turning a problem into a design document. Name a task, explore the problem, compare possible solutions, define metrics, and assemble the document. Open any of the four stages directly from the task list. AI settings and editable guidelines are stored on your computer.
 
-AI учитывает текущий ввод и сохранённые материалы других этапов той же задачи. Начать можно с любого этапа. Для решений и черновика документа можно описать задачу прямо в запросе. Предложенные изменения применяются после вашего выбора.
+AI features use your current input and saved material from the other stages of the same task. You can start at any stage. When generating solution cases or a draft, you can describe the task directly in the prompt. Suggestions are applied only after you select them.
 
-В верхней панели можно выбрать **Русский** или **English**. Браузер запоминает выбор. Интерфейс, памятки, заголовки PDF и новые предложения модели используют выбранный язык. Для каждого языка можно настроить и сбросить свои методики. Текст задач и дословные цитаты из источников сохраняют язык оригинала.
+Choose **English** or **Русский** in the top bar. The browser remembers your choice. The interface, in-app guidance, PDF headings, and new AI suggestions use the selected language. You can customize and reset the guidelines independently for each language. Task content and verbatim source quotes stay in their original language.
 
-## Запуск
+## Getting started
 
-Требуется Python 3.11 или новее. Дополнительные библиотеки для запуска не нужны.
+You need Python 3.11 or later. No additional dependencies are required to run the app.
 
 ```sh
 git clone https://github.com/foyreet/architector-design.git
@@ -16,47 +16,54 @@ cd architector-design
 python3 run_local.py
 ```
 
-В Windows используйте `py run_local.py`. Откроется [список задач](http://127.0.0.1:8771/). Параметры запуска — `--port` и `--no-browser`. В списке задач нажмите «Настройки AI», чтобы выбрать совместимый API или войти через Codex. Для ручного редактирования подключение модели необязательно.
+On Windows, run `py run_local.py`. The app opens the [task list](http://127.0.0.1:8771/) in your browser. Use `--port` to change the port or `--no-browser` to skip opening the browser.
 
-Подробные примеры работы с этапами — в [руководстве](GUIDE.md).
+From the task list, open **AI settings** to configure a compatible API or sign in with Codex. You can edit everything manually without connecting a model.
 
-## Перенос существующих задач
+For detailed examples, see the [user guide (in Russian)](GUIDE.md).
 
-До создания первой задачи выполните из нового репозитория:
+## Migrating existing tasks
+
+Before creating your first task, run this command from your new checkout. Replace the example path with the location of your original Architector database.
 
 ```sh
-python3 migrate_design.py "/путь/к/Архитектор/data/workspace/local/documents.sqlite3"
+python3 migrate_design.py "/path/to/architector/data/workspace/local/documents.sqlite3"
 ```
 
-Скрипт копирует сохранённые документы, деревья, кейсы, связи и методики в пустое хранилище. Старая база открывается для чтения. Несохранённые браузерные черновики сохраните в старом приложении до перехода. Подключение AI настройте отдельно. Для резервной копии остановите приложение и сохраните его папку `data/`. Переменная окружения `ARCHITECT_DESIGN_DATA_DIR` задаёт другую папку данных.
+The script copies saved documents, trees, cases, links, and guidelines into an empty data store. It opens the original database in read-only mode. Save any unsaved browser drafts in the original app before migrating, and configure your AI connection separately in the new app.
 
-## Пространство проблем
+To back up your data, stop the app and copy its `data/` directory. Set the `ARCHITECT_DESIGN_DATA_DIR` environment variable to use a different data directory.
 
-Откройте список «Задачи» и выберите этап «Проблемы» нужной задачи. Нажмите на корень для ввода формулировки проблемы, затем добавьте общий вопрос вручную или через AI. У каждого вопроса есть ответ и до двух последующих уровней уточнения.
+## Problem space
 
-«Сохранить» записывает дерево отдельно. Открыть другую задачу или создать новую можно в списке «Задачи». Деревья из ранее сохранённых дизайн-документов появляются здесь автоматически.
+Open **Tasks** and select **Problems** for the task you want to work on. Click the root to write the problem statement, then add a top-level question with **+ Question** or use **Suggest questions with AI**. Each question can have an answer and up to two levels of follow-up questions.
 
-## Пространство решений
+Click **Save** to save the tree. Use the task list to open another task or create a new one. Trees linked to previously saved design documents appear automatically.
 
-Запишите ответы в дереве и нажмите «Пространство решений». Чтобы добавить свой вариант, нажмите «+ Кейс», введите название и нажмите «Сохранить кейсы». Остальные поля можно заполнить позже. Сохранённый кейс доступен при сборке черновика. Кнопка «Разбить на кейсы с AI» передаёт подключённой модели задачу и заполненные ответы. Для каждой подзадачи модель предлагает критерий готовности, подход и обоснование с привязкой к ответам. Отметьте нужные предложения и нажмите «Добавить выбранные кейсы». Они появятся после уже принятых и ручных кейсов. Нажмите «Сохранить кейсы», чтобы записать список.
+## Solution space
 
-В каждом кейсе доступны два редактируемых запроса — по бизнес-задаче и техническим требованиям. «Найти аналоги в интернете» запускает веб-поиск по внедрениям и неудачам, а также поиск публикаций в arXiv и Crossref и реализаций на GitHub. Модель оценивает найденные заголовки, аннотации и поисковые фрагменты, отдельно объясняет оба вида сходства и предлагает, что проверить перед переносом. У источников с известным исходом показывается выдержка. После поиска нажмите «Сохранить кейсы».
+After recording answers in the problem tree, open **Solutions**. To add your own case, click **+ Case**, enter a title, and click **Save cases**. You can fill in the other fields later. Saved cases are available when you build a draft.
 
-## Иерархия метрик
+**Suggest cases with AI** sends the task and completed answers to the connected model. For each subtask, the model suggests acceptance criteria, an approach, and a rationale grounded in the answers. Select the suggestions you want and click **Add selected cases**. The app appends them after existing cases. Click **Save cases** to save the list.
 
-В строке задачи откройте этап «Метрики». Нажмите на корень, чтобы записать бизнес-цель. Добавляйте метрики и дочерние ветви, указывайте формулу, единицы, данные и окно измерения. В каждой карточке можно описать связь с родителем и способ её проверки. Кнопка «Предложить метрики с AI» позволяет предварительно просмотреть и добавить предложение к цели или выбранной метрике.
+Each case has two editable search queries, one for the business problem and one for the technical requirements. **Find similar solutions online** searches the web for past implementations and failures, arXiv and Crossref for papers, and GitHub for implementations. The model evaluates the titles, abstracts, and search snippets it finds. It explains the business and technical similarities separately and suggests what to verify before adopting an approach. When a source has a known outcome, the app shows an excerpt. Click **Save cases** to keep the results.
 
-## Черновик и ревью дизайн-документа
+## Metric hierarchy
 
-В разделе «Датасет» после метрик кнопка «Вставить структуру» добавляет четыре подзаголовка — ETL, фильтрацию, генерацию признаков и разметку. В подразделе «Генерация признаков» укажите, что получает модель в момент прогноза.
+Open **Metrics** from the task list. Click the root to enter the business goal. Add metrics and child metrics, and specify their formulas, units, data sources, and measurement windows. Each metric card lets you describe how the metric relates to its parent and how to verify that relationship. Use **Suggest metrics with AI** to preview suggestions and add them under the goal or a selected metric.
 
-Если несколько старых задач используют одно дерево, в их карточках доступно «Отделить общие деревья». Действие копирует общие деревья и связанные кейсы для выбранной задачи. При конфликте версий документа «Сохранить отдельно» также создаёт независимые копии материалов. Сведения об источниках, которые больше не входят в задачу, доступны для чтения в разделе документа.
+## Drafting and reviewing design documents
 
-В редакторе нажмите «Собрать черновик», отметьте нужные кейсы. Дерево проблем и иерархия метрик подставляются из открытой задачи. В разделе «Метрики» модель связывает показатель успеха с бизнес-целью, описывает измерение и проверку прокси. Раскройте «Источники раздела», чтобы увидеть версию и определения использованных метрик. Прочитайте предложенный текст и его источники. Пустые разделы отмечены для заполнения, а замену существующего текста нужно выбрать отдельно. Нажмите «Применить выбранные разделы», затем «Сохранить». При изменении связанных источников редактор подскажет, какие разделы стоит пересмотреть.
+In the **Dataset** section, click **Insert outline** to add four subsections: ETL, filtering, feature engineering, and labeling. Under feature engineering, describe what the model receives at prediction time.
 
-Кнопка «Скачать PDF» сохраняет на компьютер текущую версию документа с оформлением разделов и источниками.
+If older tasks share a tree, use **Separate shared trees** from the task's menu to create copies of the shared trees and their cases for that task. When document versions conflict, saving the document as a separate copy also creates independent copies of its materials. Sources that are no longer linked to the task remain readable in the document section.
 
-«Провести ревью» передаёт подключённой модели текущий текст, включая несохранённые правки, и исходные определения метрик из принятых разделов. У каждого вопроса есть цитата из раздела и пояснение, почему вопрос важен.
+In the editor, click **Build draft** and select the cases to include. The app uses the current task's problem tree and metric hierarchy automatically. In the **Metrics** section, the model connects the success metric to the business goal and explains how to measure it and validate proxy metrics. Expand **Section sources** to see the version and definitions of the metrics used.
 
+Review the proposed text and its sources. Empty sections are selected by default. Select any existing sections whose text you want to replace. Click **Apply selected sections**, then **Save**. If linked sources change, the editor flags sections that may need another look.
 
-Схемы и запуски экспериментов доступны в [Архитекторе](https://github.com/foyreet/architector).
+Click **Download PDF** to save the current document with its formatted sections and sources.
+
+**Review document** sends the current text, including unsaved edits, and the original metric definitions from accepted sections to the connected model. Each review question includes a quote from the relevant section and an explanation of why the question matters.
+
+For diagrams and experiment runs, see [Architector](https://github.com/foyreet/architector).
