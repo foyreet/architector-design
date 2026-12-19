@@ -18,6 +18,7 @@ class ModelService:
     def __init__(self):
         self.chat = (200, {'choices': [{'message': {'content': 'Готово.'}}]})
         self.models = (200, {'data': [{'id': 'model-a'}, {'id': 'models/model-b'}]})
+        self.headers = {}
         self.requests = []
 
     def __enter__(self):
@@ -28,6 +29,8 @@ class ModelService:
                 raw = value if isinstance(value, bytes) else json.dumps(value, ensure_ascii=False).encode()
                 self.send_response(status)
                 self.send_header('Content-Length', str(len(raw)))
+                for name, value in service.headers.items():
+                    self.send_header(name, value)
                 self.end_headers()
                 self.wfile.write(raw)
 
@@ -115,6 +118,37 @@ class ConnectionTests(unittest.TestCase):
                 self.assertIn('401', message)
                 self.assertIn('Bad key ***. ', message)
                 self.assertNotIn(KEY, message)
+
+    def test_rate_limit_says_when_to_retry(self):
+        self.connect()
+        limit = 'Rate limit reached in organization `org_private`: Limit 8000, Used 3941. Please try again in {}.'
+        for delay, header, expected in (('13.6425s', None, '14 с'), ('322.499999ms', None, '1 с'), ('7m12.5s', None, '8 мин'),
+                                        ('1h2m', None, '62 мин'), ('5s', '30', '30 с')):
+            with self.subTest(delay=delay, header=header):
+                self.service.chat = (429, {'error': {'message': limit.format(delay)}})
+                self.service.headers = {'Retry-After': header} if header else {}
+                self.assertEqual(self.failure(), f'Сервис модели ограничивает частоту запросов. Повторите через {expected}.')
+
+    def test_limit_messages_follow_the_interface_language(self):
+        self.connect()
+        token = language.set('en')
+        self.addCleanup(language.reset, token)
+        self.service.chat = (429, {'error': {'message': 'Please try again in 7m12.5s.'}})
+        self.assertEqual(self.failure(), 'The model service limits request frequency. Try again in 8 min.')
+        self.service.chat = (413, {'error': {'message': 'Requested 8752.'}})
+        self.assertEqual(self.failure(), 'The request exceeds the model service limit. Choose a model or plan with a higher limit. Requested 8752.')
+
+    def test_quota_error_without_a_delay_keeps_the_service_text(self):
+        self.connect()
+        self.service.chat = (429, {'error': {'message': 'You exceeded your current quota.'}})
+        self.assertIn('HTTP 429: You exceeded your current quota.', self.failure())
+
+    def test_oversized_request_explains_what_to_change(self):
+        self.connect()
+        self.service.chat = (413, {'error': {'message': 'Request too large: Limit 8000, Requested 8752.'}})
+        message = self.failure()
+        self.assertIn('Выберите модель или тариф с большим лимитом', message)
+        self.assertIn('Requested 8752', message)
 
     def test_unreadable_error_body_still_reports_the_status(self):
         self.connect()

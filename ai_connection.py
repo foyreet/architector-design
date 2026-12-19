@@ -1,6 +1,7 @@
 """User-selected AI endpoints. No default provider, shared credentials or automatic requests."""
 import base64
 import json
+import math
 import os
 import re
 from difflib import get_close_matches
@@ -72,6 +73,26 @@ def service_error(error, key):
     if len(text) > 300: return text[:300] + '…'
     return text if not text or text[-1] in '.!?…' else text + '.'
 
+def retry_delay(header, detail):
+    """Seconds until a rate-limited request can be sent again, from Retry-After or the service's text."""
+    if re.fullmatch(r'\d+(?:\.\d+)?', header or ''): return max(1, math.ceil(float(header)))
+    match = re.search(r'try again in (?:(\d+)h)?(?:(\d+)m(?!s))?(?:(\d+(?:\.\d+)?)(m?)s)?', detail)
+    if not match or not any(match.groups()): return None
+    hours, minutes, seconds, milli = match.groups()
+    return max(1, math.ceil(int(hours or 0) * 3600 + int(minutes or 0) * 60 + float(seconds or 0) / (1000 if milli else 1)))
+
+def limit_message(status, header, detail):
+    """What to do about a service limit, or nothing when the error needs its original text."""
+    english = language.get() == 'en'
+    if status == 413:
+        return ('The request exceeds the model service limit. Choose a model or plan with a higher limit. ' if english
+                else 'Запрос не помещается в лимит сервиса модели. Выберите модель или тариф с большим лимитом. ') + detail
+    delay = retry_delay(header, detail) if status == 429 else None
+    if delay is None: return ''
+    if english: wait = f'{delay} s' if delay < 120 else f'{math.ceil(delay / 60)} min'
+    else: wait = f'{delay} с' if delay < 120 else f'{math.ceil(delay / 60)} мин'
+    return f'The model service limits request frequency. Try again in {wait}.' if english else f'Сервис модели ограничивает частоту запросов. Повторите через {wait}.'
+
 class NoRedirect(HTTPRedirectHandler):
     def redirect_request(self, *args, **kwargs): return None
 
@@ -96,6 +117,7 @@ class Compatible:
                 return result
         except HTTPError as e:
             with e: detail=service_error(e,self.value.get('api_key'))
+            if limited:=limit_message(e.code,e.headers.get('Retry-After'),detail): raise bc.ContractError(limited.strip(),502) from None
             if language.get() == 'en':
                 raise bc.ContractError(f'The model API returned HTTP {e.code}' + (f': {detail}' if detail else '. Check the URL, model and key.') + ' The request was not retried.',502) from None
             raise bc.ContractError(f'API модели вернул HTTP {e.code}' + (f': {detail}' if detail else '. Проверьте адрес, модель и ключ.') + ' Автоматического повтора нет.',502) from None

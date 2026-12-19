@@ -275,6 +275,19 @@ class GuidedInterviewTest(unittest.TestCase):
         self.assertEqual(self.post('get', {'id': session_id})['session'], session)
         self.assertEqual(self.post('history'), history)
 
+    def test_flowchart_labels_with_parentheses_are_quoted(self):
+        for source, expected in (
+            ('flowchart TD\n A[Метки (30 с)] --> B[Модель]', 'flowchart TD\n A["Метки (30 с)"] --> B[Модель]'),
+            ('graph LR\n A{Готово (p95)?} -->|да (5 %)| B', 'graph LR\n A{"Готово (p95)?"} -->|"да (5 %)"| B'),
+            ('flowchart TD\n subgraph S[Обучение (офлайн)]\n A --> B\n end', 'flowchart TD\n subgraph S["Обучение (офлайн)"]\n A --> B\n end'),
+        ):
+            with self.subTest(source=source):
+                self.assertEqual(interview_sessions.quote_labels(source), expected)
+        for source in ('flowchart TD\n A["Метки (30 с)"] --> B[(База)] --> C([Старт]) --> D[[Блок]] --> E{{Шаг}}',
+                       'sequenceDiagram\n A->>B: запрос [id (1)]'):
+            with self.subTest(source=source):
+                self.assertEqual(interview_sessions.quote_labels(source), source)
+
     @patch('interview_sessions.standalone_answer', side_effect=model_reply)
     def test_diagram_rejects_invalid_inputs_and_embedded_content(self, model):
         session_id = str(uuid.uuid4())
