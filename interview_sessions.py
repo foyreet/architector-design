@@ -1,4 +1,4 @@
-"""Persist the guided interview transcript and let the configured model act as interviewer."""
+"""Persist the guided interview transcript. The interviewer is the configured model or an MCP agent."""
 
 import json
 import re
@@ -20,6 +20,8 @@ STAGE_IDS = tuple(STAGES)
 LOCK = threading.Lock()
 IN_PROGRESS = set()
 RETRY = 'Модель вернула неполный ответ интервьюера. Повторите запрос.'
+AGENT_RETRY = ('Ответ интервьюера неполный. Для уточнений и обсуждения передайте reply, '
+               'для отчёта все этапы и критерии из rubrics.')
 CONFLICT = 'Интервью уже обновилось. Откройте его последнюю версию.'
 FOLDER_CHANGED = 'Папка банка вопросов изменилась. Обновите список вопросов.'
 DISCUSSION_CONTEXT_CHARS = 32_000
@@ -149,12 +151,9 @@ def call(root, instructions, payload, *, images=()):
     return result
 
 
-def start(root, session_id, body):
-    selected, followups = body.get('question'), body.get('followups')
-    if not isinstance(selected, str) or type(followups) is not int or followups not in (2, 3):
-        raise ContractError('Выберите вопрос и число уточнений.')
-    mode = language.get()
-    lang_index = 0 if mode == 'en' else 1
+def select_question(root, body):
+    selected = body.get('question')
+    lang_index = 0 if language.get() == 'en' else 1
     if (built_in := SCENARIOS.get(selected.removeprefix('built-in-'))) and selected.startswith('built-in-'):
         item = {'id': selected, 'title': built_in['title'][lang_index], 'prompt': built_in['brief'][lang_index],
                 'kind': 'built-in', 'notes': 0, 'photos': 0}
@@ -169,14 +168,36 @@ def start(root, session_id, body):
         item, reference, images = question.public(), question.reference(), question.attachments()
         if question.kind == 'photo' and not images:
             raise ContractError('Не удалось прочитать фотографию вопроса.', 422)
+    return item, images, {'task': 'prepare', 'language': language.get(), 'title': item['title'],
+                          'public_prompt': item['prompt'], 'reference_material': reference,
+                          'photo_count': len(images)}
 
-    result = call(root, PREPARE, {'task': 'prepare', 'language': mode, 'title': item['title'],
-                                 'public_prompt': item['prompt'], 'reference_material': reference,
-                                 'photo_count': len(images)}, images=images)
+
+def agent_case(root, body):
+    """Source material for an agent that prepares the case itself. Never expose this to the candidate page."""
+    _item, images, payload = select_question(root, body)
+    return {**payload, 'rules': PREPARE}, images
+
+
+def agent_notes(root, session_id):
+    """Private side of a saved interview for an agent that leads it."""
+    session = InterviewStore(root).get(identity(session_id))
+    if session is None:
+        raise ContractError('Интервью не найдено.', 404)
+    return {'interviewer_notes': session['reference'], 'case_requirements': session.get('case_requirements', ''),
+            'rubrics': rubrics(), 'rules': {'clarify': CLARIFY, 'answer': FOLLOW_UP, 'review': REVIEW, 'discuss': DISCUSS}}
+
+
+def start(root, session_id, body, reply=None):
+    selected, followups = body.get('question'), body.get('followups')
+    if not isinstance(selected, str) or type(followups) is not int or followups not in (2, 3):
+        raise ContractError('Выберите вопрос и число уточнений.')
+    item, images, payload = select_question(root, body)
+    result = call(root, PREPARE, payload, images=images) if reply is None else reply
     if set(result) != {'title', 'brief', 'case_requirements', 'interviewer_notes'}:
         raise ValueError()
     title = feedback_text(result['title'], 200)
-    return {'id': session_id, 'revision': 1, 'language': mode, 'followups': followups, 'stage': 0,
+    return {'id': session_id, 'revision': 1, 'language': language.get(), 'followups': followups, 'stage': 0,
             'question': {**item, 'title': title if item['kind'] == 'photo' else item['title'],
                          'brief': feedback_text(result['brief'], 2000), 'attached_photos': len(images)},
             'case_requirements': feedback_text(result['case_requirements'], CASE_REQUIREMENTS_CHARS),
@@ -243,10 +264,14 @@ def diagram(root, session, body):
     return {'mermaid': source}
 
 
-def review(root, session):
-    rubrics = {key: {'title': stage['title'][0], 'criteria': {name: label[0] for name, label in stage['criteria'].items()}}
-               for key, stage in STAGES.items()}
-    result = call(root, REVIEW, {**context(session), 'task': 'review', 'rubrics': rubrics})
+def rubrics():
+    return {key: {'title': stage['title'][0], 'criteria': {name: label[0] for name, label in stage['criteria'].items()}}
+            for key, stage in STAGES.items()}
+
+
+def review(root, session, reply=None):
+    result = (call(root, REVIEW, {**context(session), 'task': 'review', 'rubrics': rubrics()})
+              if reply is None else reply)
     if set(result) != {'summary', 'priorities', 'stages'} or not isinstance(result['stages'], dict):
         raise ValueError()
     priorities = result['priorities']
@@ -259,14 +284,7 @@ def review(root, session):
             'max_score': sum(stage['max_score'] for stage in stages.values())}
 
 
-def discuss(root, session, body):
-    if not session['report']:
-        raise ContractError('Сначала завершите итоговую оценку интервью.', 409)
-    question = body.get('text')
-    if not isinstance(question, str) or len(question) > MAX_RESPONSE_CHARS or not question.strip():
-        raise ContractError('Введите вопрос об итогах интервью.')
-    question = question.strip()
-    discussion = session.get('discussion', [])
+def coach(root, session, discussion, question):
     recent = []
     remaining = DISCUSSION_CONTEXT_CHARS
     for exchange in reversed(discussion):
@@ -274,10 +292,21 @@ def discuss(root, session, body):
         if remaining < 0:
             break
         recent.append(exchange)
-    result = call(root, DISCUSS, {**context(session), 'task': 'discuss',
-                                   'title': session['question']['title'], 'evaluation': session['report'],
-                                   'stage_names': {key: stage['title'][0] for key, stage in STAGES.items()},
-                                   'discussion': recent[::-1], 'question': question})
+    return call(root, DISCUSS, {**context(session), 'task': 'discuss',
+                                'title': session['question']['title'], 'evaluation': session['report'],
+                                'stage_names': {key: stage['title'][0] for key, stage in STAGES.items()},
+                                'discussion': recent[::-1], 'question': question})
+
+
+def discuss(root, session, body, reply=None):
+    if not session['report']:
+        raise ContractError('Сначала завершите итоговую оценку интервью.', 409)
+    question = body.get('text')
+    if not isinstance(question, str) or len(question) > MAX_RESPONSE_CHARS or not question.strip():
+        raise ContractError('Введите вопрос об итогах интервью.')
+    question = question.strip()
+    discussion = session.get('discussion', [])
+    result = coach(root, session, discussion, question) if reply is None else reply
     if set(result) != {'message'}:
         raise ValueError()
     session['discussion'] = [*discussion, {'question': question, 'reply': feedback_text(result['message'], 6000)}]
@@ -309,7 +338,7 @@ def update_highlight(session, body):
             del highlights[stage_id]
 
 
-def update(root, session, body, action):
+def update(root, session, body, action, reply=None):
     current = session['rounds'][session['stage']]
     answered = sum(turn['kind'] == 'answer' for turn in current)
     stage_done = answered > session['followups']
@@ -322,7 +351,7 @@ def update(root, session, body, action):
     if action == 'review':
         if not (stage_done and last_stage):
             raise ContractError('Завершите все этапы перед итоговой оценкой.', 409)
-        session['report'] = review(root, session)
+        session['report'] = review(root, session, reply)
         return
     is_clarification = action == 'clarify'
     if is_clarification and session['stage'] != 0:
@@ -334,10 +363,12 @@ def update(root, session, body, action):
         raise ContractError('Введите вопрос или ответ для интервью.')
     current.append({'kind': 'clarification' if is_clarification else 'answer', 'text': message.strip()})
 
-    if is_clarification:
-        result = clarify(root, session, current)
-    elif answered == session['followups']:
+    if not is_clarification and answered == session['followups']:
         return
+    if reply is not None:
+        result = reply
+    elif is_clarification:
+        result = clarify(root, session, current)
     else:
         result = call(root, FOLLOW_UP, {**context(session), 'task': action,
                                        'stage_prompt': STAGES[STAGE_IDS[session['stage']]]['question'][0]})
@@ -347,7 +378,8 @@ def update(root, session, body, action):
                     'text': feedback_text(result['message'], 1500)})
 
 
-def request(hub, _user, body, action):
+def request(hub, _user, body, action, *, reply=None):
+    """Run an interview action. An MCP agent passes its own reply, otherwise the configured model answers."""
     if action == 'bank':
         return library(hub.root, interview_materials.configured_folder(hub.root))
     if action == 'browse-folders':
@@ -384,7 +416,7 @@ def request(hub, _user, body, action):
         session = store.get(session_id)
         if action == 'start':
             if session is None:
-                session = start(hub.root, session_id, body)
+                session = start(hub.root, session_id, body, reply)
                 if store.insert(session):
                     return {'session': public(session)}
                 session = store.get(session_id)
@@ -396,7 +428,7 @@ def request(hub, _user, body, action):
             if type(body.get('revision')) is not int or body['revision'] != session['revision']:
                 raise ContractError(CONFLICT, 409)
             if action == 'discuss':
-                discuss(hub.root, session, body)
+                discuss(hub.root, session, body, reply)
             elif action == 'highlight':
                 update_highlight(session, body)
             elif session['report']:
@@ -404,13 +436,13 @@ def request(hub, _user, body, action):
                     return {'session': public(session)}
                 raise ContractError('Это интервью уже завершено.', 409)
             else:
-                update(hub.root, session, body, action)
+                update(hub.root, session, body, action, reply)
             session['revision'] += 1
             if not store.update(session, body['revision']):
                 raise ContractError(CONFLICT, 409)
         return {'session': public(session)}
     except ValueError:
-        raise ContractError(RETRY, 502) from None
+        raise (ContractError(RETRY, 502) if reply is None else ContractError(AGENT_RETRY, 422)) from None
     finally:
         with LOCK:
             IN_PROGRESS.discard(operation)

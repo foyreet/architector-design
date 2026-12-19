@@ -29,6 +29,7 @@ _ENGLISH = {
     "Некорректный ответ или контекст пробного интервью.": "Invalid mock interview response or context.",
     "Модель вернула неполную оценку. Повторите запрос.": "The model returned incomplete feedback. Try evaluating the response again.",
     "Модель вернула неполный ответ интервьюера. Повторите запрос.": "Codex returned an incomplete interview response. Try again.",
+    "Ответ интервьюера неполный. Для уточнений и обсуждения передайте reply, для отчёта все этапы и критерии из rubrics.": "The interviewer reply is incomplete. Pass reply for follow-ups and discussion, or every stage and criterion from rubrics for a report.",
     "Некорректный запрос на диаграмму Mermaid.": "Invalid Mermaid diagram request.",
     "Модель не вернула корректную диаграмму Mermaid. Повторите запрос.": "The model did not return usable Mermaid source. Try again.",
     "Интервью уже обновилось. Откройте его последнюю версию.": "The interview has changed. Open the latest version.",

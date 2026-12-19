@@ -53,7 +53,7 @@ Zoom with **+** and **−**, drag the enlarged diagram, or use **Fit** and **Ful
 
 ### Interview MCP
 
-The interview server works independently of the task MCP server and can run while the web app is closed. From the repository root, create a virtual environment if needed and install the MCP dependencies.
+Practice in Claude Code or Codex with the agent as your interviewer. It prepares the case, asks follow-up questions and scores the interview, so you don't need to configure a model in **AI settings**. The server works independently of the task MCP server and can run while the web app is closed. From the repository root, create a virtual environment if needed and install the MCP dependencies.
 
 ```sh
 python3 -m venv .venv
@@ -69,7 +69,9 @@ codex mcp add ml-interview -- "$PWD/.venv/bin/python" "$PWD/interview_mcp.py"
 claude mcp add --transport stdio ml-interview -- "$PWD/.venv/bin/python" "$PWD/interview_mcp.py"
 ```
 
-Start a new chat and ask “List the interview cases and wait for my choice” or “Resume my last unfinished interview.” Use the same data directory as the web app and refresh the page to see answers saved by the agent. The agent can share tool results with its model.
+Start a new chat and ask “List the interview cases and wait for my choice” or “Resume my last unfinished interview.” Use the same data directory as the web app and refresh the page to see answers saved by the agent. You can continue the interview in the browser, where the model from **AI settings** takes over as the interviewer.
+
+For a local case, the agent's model receives its notes and up to four photos. The agent is told to keep the reference solution private, but you can see it if you expand the tool results in the chat.
 
 ## Agent plugin
 
